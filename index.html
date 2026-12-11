@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NAS 폴더 둘러보기</title>
+<meta name="claude:search" content="제안한 NAS 폴더 구조를 파일 탐색기처럼 직접 눌러 들어가 보는 페이지. 왼쪽 폴더 트리, 가운데 폴더 아이콘 목록, 오른쪽 폴더 설명 칸이 있고 주소 표시줄, 뒤로·위로 버튼, 이름 검색을 쓸 수 있다. 밝은 회색 바탕의 탐색기 창 모양.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+/* VOICE work: 사내 제안의 체험용 도구, 조용하고 정확하게
+   IDEA 파일 탐색기 창: 폴더를 눌러 실제처럼 내려가 본다
+   PICTURE 창 자체. 트리 / 아이콘 목록 / 설명 칸
+   COLOUR 밝은 회색 바탕, 흰 창, 노란 폴더, 연한 파랑 선택
+   TYPE Noto Sans KR + 주소는 JetBrains Mono
+   LAYOUT 넓은 화면: 3칸 창 / 720px: 트리 숨김 / 폰: 목록 아래 설명 */
+:root{color-scheme:light dark;--bg:light-dark(#F2F2EF,#131415);--win:light-dark(#FFFFFF,#1B1C1E);--ink:light-dark(#161616,#ECECE8);--mut:light-dark(#5A5A55,#A6A6A0);--line:light-dark(#DADAD5,#2E3033);--side:light-dark(#F7F7F5,#17181A);--sel:light-dark(#C9D6E6,#2C3B4C);--hov:light-dark(#E8EDF3,#232A33);--tag:light-dark(#FFE9B0,#4A3E1C)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 'Noto Sans KR',Arial,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
+header{padding:20px max(3vw,16px) 12px;display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap}
+h1{font-size:clamp(26px,3vw,34px);font-weight:500;letter-spacing:-.03em;line-height:1.05;margin:0}
+header p{margin:4px 0 0;color:var(--mut);font-size:14px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mut);align-items:center}
+.legend em{font-style:normal;background:var(--tag);color:var(--ink);padding:0 6px;font-size:12px}
+.win{flex:1;margin:0 max(3vw,16px) max(3vw,16px);background:var(--win);border:1px solid var(--line);display:flex;flex-direction:column;min-height:520px;box-shadow:0 1px 0 var(--line)}
+.bar{display:flex;gap:6px;align-items:center;padding:8px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.bar button{width:44px;height:40px;border:1px solid var(--line);background:var(--win);color:var(--ink);font-size:18px;cursor:pointer}
+.bar button:disabled{opacity:.35;cursor:default}
+.bar button:not(:disabled):hover{background:var(--hov)}
+button:focus-visible,.it:focus-visible,.tn:focus-visible,.crumb a:focus-visible,input:focus-visible{outline:2px solid #3A6EA5;outline-offset:1px}
+.crumb{flex:1 1 320px;display:flex;align-items:center;gap:2px;border:1px solid var(--line);height:40px;padding:0 8px;overflow-x:auto;white-space:nowrap;font-family:'JetBrains Mono','Noto Sans KR',monospace;font-size:13px}
+.crumb a{color:var(--ink);text-decoration:none;padding:4px 6px;cursor:pointer}
+.crumb a:hover{background:var(--hov)}
+.crumb span{color:var(--mut)}
+#q{flex:0 1 220px;height:40px;border:1px solid var(--line);background:var(--win);color:var(--ink);font:16px 'Noto Sans KR',sans-serif;padding:0 10px}
+.body{flex:1;display:grid;grid-template-columns:250px minmax(0,1fr) 300px;min-height:0}
+.tree{border-right:1px solid var(--line);background:var(--side);overflow:auto;padding:8px 0}
+.tn{display:flex;align-items:center;gap:4px;padding:3px 8px;cursor:pointer;white-space:nowrap;font-size:14px;min-height:30px}
+.tn:hover{background:var(--hov)}
+.tn.on{background:var(--sel);font-weight:500}
+.tw{width:18px;text-align:center;color:var(--mut);font-size:11px;flex:none}
+.main{overflow:auto;padding:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px}
+.it{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 6px 10px;border:1px solid transparent;background:none;color:var(--ink);font:inherit;cursor:pointer;text-align:center}
+.it:hover{background:var(--hov)}
+.it.on{background:var(--sel);border-color:var(--sel)}
+.it svg{width:64px;height:50px}
+.it .nm{font-size:14px;line-height:1.35;overflow-wrap:anywhere}
+.it em{font-style:normal;background:var(--tag);font-size:11px;padding:0 5px}
+.empty{color:var(--mut);padding:40px 12px;text-align:center;border:1px dashed var(--line)}
+.empty b{display:block;color:var(--ink);font-weight:500;font-size:16px;margin-bottom:4px}
+.info{border-left:1px solid var(--line);background:var(--side);overflow:auto;padding:18px 18px 24px}
+.info svg{width:56px;height:44px}
+.info h2{font-size:20px;font-weight:500;letter-spacing:-.02em;margin:8px 0 2px;overflow-wrap:anywhere;line-height:1.3}
+.info .path{font-family:'JetBrains Mono','Noto Sans KR',monospace;font-size:12px;color:var(--mut);overflow-wrap:anywhere;margin:0 0 14px}
+.info dl{margin:0}
+.info dt{font-size:12px;color:var(--mut);margin-top:12px}
+.info dd{margin:2px 0 0;font-size:14px}
+.info .cnt{font-size:13px;color:var(--mut);margin-top:16px;border-top:1px solid var(--line);padding-top:10px}
+.status{border-top:1px solid var(--line);padding:6px 12px;font-size:13px;color:var(--mut);display:flex;justify-content:space-between;gap:12px}
+.hit{display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:10px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:inherit;cursor:pointer}
+.hit:hover{background:var(--hov)}
+.hit svg{width:26px;height:20px;flex:none}
+.hit small{display:block;color:var(--mut);font-family:'JetBrains Mono','Noto Sans KR',monospace;font-size:12px}
+@media(max-width:900px){.body{grid-template-columns:minmax(0,1fr) 260px}.tree{display:none}}
+@media(max-width:600px){.body{grid-template-columns:minmax(0,1fr)}.info{border-left:0;border-top:1px solid var(--line)}.grid{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}#q{flex:1 1 100%}.win{margin:0 8px 8px}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="fd" viewBox="0 0 64 50"><path d="M3 7c0-2.2 1.8-4 4-4h16l5 6h29c2.2 0 4 1.8 4 4v30c0 2.2-1.8 4-4 4H7c-2.2 0-4-1.8-4-4z" fill="#E9B43A"/><path d="M3 15h58v28c0 2.2-1.8 4-4 4H7c-2.2 0-4-1.8-4-4z" fill="#F7CF5E"/><path d="M3 15h58v3H3z" fill="#FBE08F"/></symbol>
+<symbol id="fl" viewBox="0 0 64 50"><path d="M18 2h20l12 12v32c0 1.1-.9 2-2 2H18c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2z" fill="#FFFFFF" stroke="#9AA4AE" stroke-width="1.5"/><path d="M38 2v12h12" fill="#E3E8EE" stroke="#9AA4AE" stroke-width="1.5"/><rect x="20" y="30" width="26" height="11" fill="#C3352B"/><text x="33" y="38.5" font-size="8" font-family="Arial" font-weight="700" fill="#fff" text-anchor="middle">SKP</text></symbol>
+</svg>
+
+<header>
+<div><h1>NAS 폴더 둘러보기</h1><p>폴더를 눌러 들어가 보세요. 오른쪽에 그 폴더에 무엇을 넣는지 나옵니다.</p></div>
+<div class="legend"><span>뒤로 가기: Backspace</span></div>
+</header>
+
+<div class="win">
+<div class="bar">
+<button id="bk" aria-label="뒤로" title="뒤로">←</button>
+<button id="fw" aria-label="앞으로" title="앞으로">→</button>
+<button id="up" aria-label="상위 폴더" title="상위 폴더">↑</button>
+<nav class="crumb" id="crumb" aria-label="현재 위치"></nav>
+<input id="q" type="search" placeholder="폴더 이름 검색" aria-label="폴더 이름 검색" autocomplete="off">
+</div>
+<div class="body">
+<nav class="tree" id="tree" aria-label="폴더 트리"></nav>
+<main class="main" id="main" aria-live="polite"></main>
+<aside class="info" id="info" aria-label="폴더 설명"></aside>
+</div>
+<div class="status"><span id="st"></span><span>위켄즈 3D팀 · 폴더 정리 제안</span></div>
+</div>
+
+<script>
+{
+const D=(n,d,c,x={})=>Object.assign({n,d,c:c||[]},x);
+const FILE=D('270101_고객사_프로젝트명_이니셜.skp','파일명 규칙 예시입니다. 작업일(YYMMDD)_고객사_프로젝트명_작업자 이니셜 순서로 씁니다.',[],{file:1,ex:'270101 = 작업일 · 고객사 · 프로젝트명 · 이니셜 · .skp'});
+const inside=[
+ D('00. 클라이언트','고객사에게 받은 자료를 둡니다.',[D('01. BI_LOGO','고객사 BI · 로고 파일.'),D('02. CAD','고객사가 보낸 도면.'),D('03. ETC','그 밖에 받은 자료(브리프, 가이드, 참고 이미지).')],{r:'받은 그대로 둡니다. 고쳐 쓴 파일은 05. 디자인에 저장합니다.',st:'수주'}),
+ D('01. 제안서','우리가 만든 제안서를 둡니다.',[],{ex:'제안서 원본(PPT · AI), 제출한 PDF',r:'차수마다 버전을 올리고(v01, v02) 이전 버전은 지우지 않습니다.',st:'수주'}),
+ D('02. 견적서','주고받은 견적을 둡니다.',[D('01. 클라이언트견적','고객사에 보낸 견적.'),D('02. 업체견적','제작 업체에서 받은 견적. 업체마다 폴더를 나눕니다.',[D('01. 업체명1','업체 한 곳의 견적.'),D('02. 업체명2','업체 한 곳의 견적.')])],{r:'클라이언트 견적과 업체 견적을 섞지 않습니다.',st:'수주'}),
+ D('03. 계약서','계약 관련 서류를 둡니다.',[],{ex:'계약서, 날인본 PDF',st:'수주'}),
+ D('04. 현장사진','현장에서 찍은 자료를 둡니다.',[],{ex:'실측 · 사전 답사 사진, 현장 영상',st:'디자인 · 제작'}),
+ D('05. 디자인','작업 원본 파일을 둡니다. 툴별로 나눕니다.',[
+   D('01. 스케치업','스케치업 원본.',[
+     D('01. 개별','작업자별 스케치업 파일.',[D('270101','작업한 날짜 폴더(YYMMDD).',[FILE],{r:'작업한 날짜마다 폴더를 하나 만듭니다.'})]),
+     D('02. 취합','개별 파일을 하나로 합친 스케치업 파일.',[D('270101','취합한 날짜 폴더(YYMMDD).')])]),
+   D('02. 블렌더','블렌더 원본.'),
+   D('03. D5','D5 Render 원본.'),
+   D('04. 어도비','일러스트레이터 · 포토샵 파일.',[
+     D('01. KV','키 비주얼.'),
+     D('02. 작업파일','어도비 작업 원본.',[D('01. 그래픽','그래픽 작업 파일.'),D('02. 굿즈','굿즈 디자인 파일.'),D('03. 출력물','출력용 파일.')]),
+     D('03. PNG','내보낸 이미지.',[D('270101','내보낸 날짜 폴더(YYMMDD).')]),
+     D('04. ETC','그 밖의 어도비 자료.')])],
+   {r:'툴별 폴더 → 날짜 폴더 순서로 내려갑니다.',st:'디자인 · 제작'}),
+ D('06. 3D시안','고객에게 보여준 렌더 이미지와 시안.',[D('270101','전달한 날짜 폴더(YYMMDD).')],{ex:'렌더 이미지, 시안 PDF',r:'전달한 날짜 폴더로 나눕니다.',st:'디자인 · 제작'}),
+ D('07. 발주','제작 업체에 보낸 데이터를 둡니다.',[D('01. 업체명1','업체 한 곳에 보낸 발주 데이터.'),D('02. 업체명2','업체 한 곳에 보낸 발주 데이터.')],{ex:'그래픽 발주 파일, 제작 도면, 발주서',r:'업체마다 폴더를 나눕니다.',st:'디자인 · 제작'}),
+ D('08. 준공사진','설치가 끝난 모습을 둡니다.',[D('01. 원본','촬영 원본.'),D('02. 수정본','보정한 사진.'),D('03. 저화질','공유용 저용량 사진.')],{st:'마무리'}),
+ D('ETC','위 어디에도 속하지 않는 자료.',[],{st:'기타'})
+];
+const year=y=>D(String(y),y+'년 프로젝트를 둡니다.',y===2027?[D('01. 고객사_프로젝트명','프로젝트 폴더 하나. 안에는 항상 같은 10개 폴더가 있습니다.',inside,{r:'번호(01부터) + 고객사_프로젝트명'}),D('ETC','프로젝트가 아닌 '+y+'년 자료.')]:[],{r:y===2027?'연도 안에서 01부터 번호를 붙입니다.':'안의 구조는 2027 폴더와 같습니다.'});
+const root=D('NAS','회사 NAS 최상위. 네 폴더만 둡니다.',[
+ D('Weekends','위켄즈 프로젝트 전체. 연도별로 나눕니다.',[2026,2027].map(year).concat([
+   D('공용자료','프로젝트와 상관없이 팀 전체가 쓰는 자료.',[D('01. 폰트','팀 공용 폰트.'),D('02. 플러그인','플러그인 설치 파일.'),D('03. 양식','공용 양식.')]),
+   D('ETC','연도에 속하지 않는 위켄즈 자료.')])),
+ D('hldys','HLDYS 브랜드 자료.'),
+ D('Portfolio','회사 포트폴리오 자료.'),
+ D('개인폴더','구성원별 개인 작업 공간. 이름으로 폴더를 만듭니다.',[D('홍길동','개인 작업 폴더.')])
+]);
+(function link(n,p){n.parent=p;n.c.forEach(k=>link(k,n))})(root,null);
+const path=n=>{const a=[];for(let x=n;x;x=x.parent)a.unshift(x);return a};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ic=n=>'<svg aria-hidden="true"><use href="#'+(n.file?'fl':'fd')+'"/></svg>';
+const all=[];(function walk(n){all.push(n);n.c.forEach(walk)})(root);
+let cur=root,sel=null,hist=[root],hi=0,open=new Set([root]),q='';
+const $=id=>document.getElementById(id);
+
+function go(n,push=true){
+  if(n.file){sel=n;n=n.parent}else sel=null;
+  if(push&&n!==cur){hist=hist.slice(0,hi+1);hist.push(n);hi=hist.length-1}
+  cur=n;path(n).forEach(x=>open.add(x));q='';$('q').value='';render();
+}
+function render(){
+  const p=path(cur);
+  $('crumb').innerHTML=p.map((x,i)=>'<a data-i="'+i+'">'+esc(x.n)+'</a>').join('<span>›</span>');
+  $('crumb').querySelectorAll('a').forEach(a=>a.onclick=()=>go(p[+a.dataset.i]));
+  $('crumb').scrollLeft=1e4;
+  $('bk').disabled=hi<=0;$('fw').disabled=hi>=hist.length-1;$('up').disabled=!cur.parent;
+  // 트리
+  const rows=[];(function t(n,d){rows.push([n,d]);if(open.has(n))n.c.filter(k=>!k.file).forEach(k=>t(k,d+1))})(root,0);
+  $('tree').innerHTML=rows.map(([n,d],i)=>{const kids=n.c.some(k=>!k.file);return '<div class="tn'+(n===cur?' on':'')+'" tabindex="0" data-i="'+i+'" style="padding-left:'+(8+d*14)+'px"><span class="tw" data-t="'+i+'">'+(kids?(open.has(n)?'▾':'▸'):'')+'</span>'+esc(n.n)+'</div>'}).join('');
+  $('tree').querySelectorAll('.tn').forEach(el=>{const n=rows[+el.dataset.i][0];
+    el.onclick=e=>{if(e.target.dataset.t!==undefined&&n.c.length){open.has(n)&&n!==cur?open.delete(n):open.add(n);render()}else go(n)};
+    el.onkeydown=e=>{if(e.key==='Enter')go(n)}});
+  // 목록
+  let h;
+  if(q){
+    const hits=all.filter(n=>n!==root&&n.n.toLowerCase().includes(q.toLowerCase()));
+    h=hits.length?'<p style="margin:0 0 8px;color:var(--mut)">“'+esc(q)+'” 검색 결과 '+hits.length+'개</p>'+hits.map((n,i)=>'<button class="hit" data-h="'+i+'">'+ic(n)+'<span>'+esc(n.n)+'<small>'+esc(path(n).map(x=>x.n).join(' / '))+'</small></span></button>').join(''):'<div class="empty"><b>찾는 폴더가 없습니다</b>다른 이름으로 검색해 보세요.</div>';
+    $('main').innerHTML=h;$('main').querySelectorAll('.hit').forEach(b=>b.onclick=()=>go(hits[+b.dataset.h]));
+    $('st').textContent='검색 중';
+  }else{
+    h=cur.c.length?'<div class="grid">'+cur.c.map((n,i)=>'<button class="it'+(n===sel?' on':'')+'" data-i="'+i+'">'+ic(n)+'<span class="nm">'+esc(n.n)+'</span>'+'</button>').join('')+'</div>':'<div class="empty"><b>빈 폴더입니다</b>'+esc(cur.ex?'예: '+cur.ex:'여기에 바로 파일을 넣습니다.')+'</div>';
+    $('main').innerHTML=h;$('main').querySelectorAll('.it').forEach(b=>b.onclick=()=>go(cur.c[+b.dataset.i]));
+    $('st').textContent='항목 '+cur.c.length+'개';
+  }
+  // 설명
+  const n=sel||cur,pp=path(n).map(x=>x.n).join(' / ');
+  $('info').innerHTML=ic(n)+'<h2>'+esc(n.n)+'</h2><p class="path">'+esc(pp)+'</p><dl>'+
+    (n.st?'<dt>단계</dt><dd>'+esc(n.st)+'</dd>':'')+
+    (n.d?'<dt>넣는 것</dt><dd>'+esc(n.d)+'</dd>':'')+
+    (n.ex?'<dt>예시</dt><dd>'+esc(n.ex)+'</dd>':'')+
+    (n.r?'<dt>규칙</dt><dd>'+esc(n.r)+'</dd>':'')+
+    '</dl>'+
+    (n.file?'':'<p class="cnt">하위 폴더 '+n.c.filter(k=>!k.file).length+'개'+(n.c.some(k=>k.file)?' · 파일 예시 1개':'')+'</p>');
+}
+$('bk').onclick=()=>{if(hi>0){hi--;go(hist[hi],false)}};
+$('fw').onclick=()=>{if(hi<hist.length-1){hi++;go(hist[hi],false)}};
+$('up').onclick=()=>{if(cur.parent)go(cur.parent)};
+$('q').oninput=e=>{q=e.target.value.trim();render()};
+document.addEventListener('keydown',e=>{if(e.key==='Backspace'&&e.target.tagName!=='INPUT'&&cur.parent){e.preventDefault();go(cur.parent)}});
+go(path(inside[0].parent)[3]||root);
+hist=[cur];hi=0;render();
+}
+</script>
+</body>
+</html>
